@@ -1,3 +1,5 @@
+[![M8ven Score](https://m8ven.ai/badge/mcp/js-package-webchatmcp-js-105nk7?v=9457bcf2478eb0c617110767086788dc)](https://m8ven.ai/mcp/js-package-webchatmcp-js-105nk7?s=readme)
+
 # WebChatMCP.js
 
 **Website:** https://webchatmcp.js-package.xyz · **Source:** https://github.com/JS-PACKAGE/WebChatMCP.js · **License:** Apache-2.0
