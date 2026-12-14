@@ -286,7 +286,19 @@ export class WebChatSession {
 
   private async goto(page: Page, url: string, timeoutMs: number = TIMEOUTS.navigationMs, signal?: AbortSignal): Promise<void> {
     throwIfAborted(signal);
-    await page.goto(url, { waitUntil: "domcontentloaded", timeout: timeoutMs });
+    // 目標網址與現在同一文件時（只差 hash 或完全相同——例如 Grok 的私人聊天 /c#private 不隨對話
+    // 改變網址，SPA 載入後還會把 hash 拔成 /c），goto 只是同文件 no-op，頁面會停留在上一題的
+    // 對話裡。先用 replaceState 把網址對齊目標（不觸發導航），再強制 reload 取得全新頁面——
+    // 每一次 ask 都應該是全新的（無痕）對話。
+    const withoutHash = (value: string) => value.split("#")[0];
+    if (withoutHash(page.url()) === withoutHash(url)) {
+      if (page.url() !== url) {
+        await page.evaluate((target) => history.replaceState(null, "", target), url).catch(() => {});
+      }
+      await page.reload({ waitUntil: "domcontentloaded", timeout: timeoutMs });
+    } else {
+      await page.goto(url, { waitUntil: "domcontentloaded", timeout: timeoutMs });
+    }
     throwIfAborted(signal);
     await this.waitForPageSignal(page, timeoutMs, signal);
   }
