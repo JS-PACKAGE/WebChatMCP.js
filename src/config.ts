@@ -210,8 +210,8 @@ export const PROVIDERS: Record<string, ProviderConfig> = {
       modelSwitcher: 'button[data-test-id="bard-mode-menu-button"]',
       /** 網址無法直接進入臨時對話，須載入後點頁首的「臨時對話」按鈕（訪客沒有此按鈕） */
       privateEnter: 'button[aria-label*="臨時對話"], button[aria-label*="Temporary chat" i], button[aria-label*="临时对话"]',
-      /** 臨時對話啟用時，空白畫面會出現「臨時對話」說明卡片 */
-      privateActive: ".temporary-chat-card",
+      /** 臨時對話啟用時：空白畫面出現說明卡片； conversation 開始後卡片消失，改由對話記錄頂部的 temporary-chat-header 標示 */
+      privateActive: ".temporary-chat-card, .temporary-chat-header",
       dismiss: [
         'button:has-text("暫時不要")',
         'button:has-text("我知道了")',
