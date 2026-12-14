@@ -37,6 +37,7 @@ const SELECTOR_KEYS = new Set([
     "privateActive",
     "dismiss",
     "blocking",
+    "menuItems",
 ]);
 function expandHome(path) {
     return path.startsWith("~") ? join(homedir(), path.slice(1)) : path;
@@ -158,6 +159,7 @@ export function parsePlugin(raw) {
             privateActive: optionalString(sel, "privateActive", "selectors."),
             dismiss: stringList(sel, "dismiss", "selectors."),
             blocking: optionalString(sel, "blocking", "selectors."),
+            menuItems: optionalString(sel, "menuItems", "selectors."),
         },
         privateIndicators: stringList(raw, "privateIndicators", ""),
         loggedOutIndicators: stringList(raw, "loggedOutIndicators", ""),

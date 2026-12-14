@@ -82,6 +82,8 @@ export interface ProviderConfig {
         dismiss: readonly string[];
         /** 需要使用者本人處理的對話框（例如年齡確認）；出現時回報錯誤而不代填 */
         blocking: string | null;
+        /** 模型選單項目的自訂選擇器；null 用 menu 型別的預設（radio＝menuitemradio） */
+        menuItems: string | null;
     };
     /** 無痕／臨時聊天模式的畫面指標字（任一出現即判定為無痕） */
     privateIndicators: readonly string[];

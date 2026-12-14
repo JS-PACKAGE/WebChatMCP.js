@@ -582,7 +582,7 @@ try {
     try {
       for (const [provider, switcher, role, container] of [
         ["chatgpt", 'aria-label="Model"', "menuitemradio", 'div role="menu"'],
-        ["grok", 'aria-label="Model"', "menuitemradio", 'div role="menu"'],
+        ["grok", 'aria-label="Model"', "menuitemcheckbox", 'div role="menu"'],
         ["gemini", 'data-test-id="bard-mode-menu-button"', "menuitem", "gem-menu"],
       ]) {
         const close = container.startsWith("div") ? "div" : "gem-menu";
@@ -618,37 +618,69 @@ try {
         document.querySelector('gem-menu').innerHTML = '<div role=&quot;menuitem&quot; data-test-id=&quot;bard-mode-option-fast&quot; aria-checked=&quot;true&quot;>Fast</div>';
         setTimeout(() => document.querySelector('gem-menu').insertAdjacentHTML('beforeend', '<div role=&quot;menuitem&quot; data-test-id=&quot;bard-mode-option-pro&quot;>Pro</div><div role=&quot;menuitem&quot; class=&quot;selected&quot;>Extended thinking</div><div role=&quot;menuitem&quot;>Sign in for all models</div>'), 60);
       ">Mode</button><gem-menu></gem-menu>`);
+      // 思考深度現在只從「Thinking level」子選單讀取；頂層那種看似思考條目的
+      // menuitem（Extended thinking）與登入提示一樣，不再被當成思考深度。
       assert.deepEqual(await readMenu(page, "gemini"), {
         models: [{ label: "Fast", current: true }, { label: "Pro", current: false }],
-        thinking: [{ label: "Extended thinking", current: true }],
+        thinking: [],
       });
     } finally {
       await page.close();
     }
   });
 
-  await test("Gemini 的思考開關：指定即開啟，已開啟時不會再點而關掉", async () => {
+  await test("Gemini 的思考子選單：點選對應 radio，已選中的不再點而關掉", async () => {
     await context.route("https://gemini.google.com/**", (route) =>
       route.fulfill({
         contentType: "text/html; charset=utf-8",
         body: `<title>Gemini</title>
           <rich-textarea><div role="textbox" contenteditable="true"></div></rich-textarea>
-          <button data-test-id="bard-mode-menu-button">Mode</button>
-          <gem-menu>
+          <button data-test-id="bard-mode-menu-button" onclick="document.querySelector('gem-menu').hidden=false">Mode</button>
+          <gem-menu role="menu" hidden>
             <div role="menuitem" data-test-id="bard-mode-option-fast">Fast</div>
-            <div role="menuitem" aria-checked="false" onclick="
-              this.setAttribute('aria-checked', this.getAttribute('aria-checked') === 'true' ? 'false' : 'true');
-              window.__clicks = (window.__clicks || 0) + 1;
-            ">延伸思考</div>
-          </gem-menu>`,
+            <div role="menuitem" id="level">Thinking level</div>
+          </gem-menu>
+          <script>
+            const menu = document.querySelector('gem-menu');
+            window.__clicks = 0;
+            window.__sel = 'Low';
+            // 「Thinking level」子選單只在 hover／點擊時建立（真實 UI 同）；Escape 收起子選單並收選單。
+            function openSub() {
+              if (document.getElementById('sub')) return;
+              const sub = document.createElement('span');
+              sub.setAttribute('role', 'menu');
+              sub.id = 'sub';
+              for (const label of ['Low', 'High']) {
+                const item = document.createElement('div');
+                item.setAttribute('role', 'menuitemradio');
+                item.setAttribute('aria-checked', String(label === window.__sel));
+                item.textContent = label;
+                item.onclick = () => {
+                  window.__clicks += 1;
+                  window.__sel = label;
+                  sub.remove();
+                  menu.hidden = true;
+                };
+                sub.append(item);
+              }
+              menu.append(sub);
+            }
+            document.getElementById('level').addEventListener('mouseenter', openSub);
+            document.getElementById('level').addEventListener('click', openSub);
+            document.addEventListener('keydown', (e) => {
+              if (e.key === 'Escape') { document.getElementById('sub')?.remove(); menu.hidden = true; }
+            });
+          </script>`,
       }),
     );
     await session.listModels("gemini");
     const clicks = () => session.requirePage("gemini").evaluate(() => window.__clicks ?? 0);
-    assert.deepEqual(await session.selectThinking("gemini", "延伸思考"), { selected: true, label: "延伸思考" });
+    assert.deepEqual(await session.selectThinking("gemini", "Low"), { selected: true, label: "Low" });
+    assert.equal(await clicks(), 0, "已選中的深度不應再點一次");
+    assert.deepEqual(await session.selectThinking("gemini", "High"), { selected: true, label: "High" });
     assert.equal(await clicks(), 1);
-    await session.selectThinking("gemini", "延伸思考");
-    assert.equal(await clicks(), 1);
+    await session.selectThinking("gemini", "High");
+    assert.equal(await clicks(), 1, "第二次選同一深度不應再點（舊版開關會因此被關掉）");
     await assert.rejects(session.selectThinking("gemini", "不存在"), { code: "thinking_not_found" });
   });
 

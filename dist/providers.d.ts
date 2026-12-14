@@ -9,6 +9,8 @@ import { type ProviderId } from "./config.js";
 export interface MenuEntry {
     label: string;
     current: boolean;
+    /** 該項需要較高方案（例如 Grok 的 Requires SuperGrok、Gemini 的 upsell 模式）；點選會跳升級提示而非切換 */
+    locked?: boolean;
 }
 export interface MenuContents {
     models: MenuEntry[];
