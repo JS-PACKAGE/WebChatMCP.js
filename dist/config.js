@@ -120,8 +120,9 @@ export const PROVIDERS = {
             composer: 'div[contenteditable="true"][role="textbox"]',
             sendButton: 'button[data-testid="chat-submit"]',
             stopButton: CHAT_STOP,
-            /** 使用者與助理的訊息容器都有 id=response-*；助理那側為 items-start（使用者為 items-end） */
-            assistantMessage: '[id^="response-"].items-start',
+            /** 舊版：訊息容器 id=response-*，助理那側為 items-start（使用者為 items-end）；
+             *  新版 Grok UI 改用雜湊 class（items-start 已不存在），改以 data-testid="assistant-message" 為準 */
+            assistantMessage: '[data-testid="assistant-message"], [id^="response-"].items-start',
             loginButton: 'a[href*="/sign-in"]',
             modelSwitcher: MODEL_BUTTON_BY_LABEL,
             privateEnter: null,
@@ -130,7 +131,7 @@ export const PROVIDERS = {
             /** 首次送出會跳出「請確認您的年齡」，須由使用者本人填寫 */
             blocking: 'div[role="dialog"]:has-text("年齡"), div[role="dialog"]:has-text("your age" i), div[role="dialog"]:has-text("birth year" i)',
         },
-        privateIndicators: ["私密模式", "Private mode", "Private chat", "此聊天將不會顯示在您的歷史記錄中"],
+        privateIndicators: ["私密模式", "Private mode", "Private chat", "此聊天將不會顯示在您的歷史記錄中", "This chat won't appear in your history"],
         loggedOutIndicators: [],
         thinkingMenuItem: null,
         moreModelsMenuItem: null,
