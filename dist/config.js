@@ -73,6 +73,7 @@ export const PROVIDERS = {
             privateActive: 'button[aria-label*="關閉暫存對話"], button[aria-label*="关闭临时"], button[aria-label*="Turn off temporary" i], button[aria-label*="一時チャットをオフ"], button:text-is("Save chat"), button[aria-label="Save chat"]',
             dismiss: [],
             blocking: null,
+            menuItems: null,
         },
         privateIndicators: ["Temporary chat", "臨時聊天", "临时聊天", "一時的なチャット"],
         loggedOutIndicators: ["Log in", "Sign up", "登入", "注册", "登録"],
@@ -100,6 +101,7 @@ export const PROVIDERS = {
             privateActive: 'button[aria-label*="無痕"], button[aria-label*="ncognito" i]',
             dismiss: [],
             blocking: null,
+            menuItems: null,
         },
         privateIndicators: [],
         loggedOutIndicators: [],
@@ -129,6 +131,8 @@ export const PROVIDERS = {
             dismiss: [],
             /** 首次送出會跳出「請確認您的年齡」，須由使用者本人填寫 */
             blocking: 'div[role="dialog"]:has-text("年齡"), div[role="dialog"]:has-text("your age" i), div[role="dialog"]:has-text("birth year" i)',
+            /** 新版 Grok UI 的模式選單項是 menuitemcheckbox（Auto/Fast/Expert/Build/Heavy），非 menuitemradio */
+            menuItems: '[role="menuitemcheckbox"]',
         },
         privateIndicators: ["私密模式", "Private mode", "Private chat", "此聊天將不會顯示在您的歷史記錄中"],
         loggedOutIndicators: [],
@@ -162,10 +166,12 @@ export const PROVIDERS = {
                 'button:has-text("Got it")',
             ],
             blocking: null,
+            menuItems: null,
         },
         privateIndicators: [],
         loggedOutIndicators: [],
-        thinkingMenuItem: null,
+        /** 思考深度收在選單的「Thinking level」子選單（Low/Medium/High）；別用寬鬆的「思考」，會誤觸舊版的「延伸思考」開關 */
+        thinkingMenuItem: "Thinking level|思考深度|思考レベル|思考程度",
         moreModelsMenuItem: null,
     },
 };

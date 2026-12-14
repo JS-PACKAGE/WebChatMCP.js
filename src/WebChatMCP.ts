@@ -228,7 +228,7 @@ function buildServer(): McpServer {
           .optional()
           .describe(
             "Optional thinking-depth label (from webchat_models `thinking`) to set after the model is selected. " +
-              "For gemini's on/off toggles (e.g. extended thinking) it turns the toggle on.",
+              "Available depths can depend on the model; e.g. Gemini's Thinking-level submenu offers Low/Medium/High.",
           ),
         timeout_seconds: z
           .number()
@@ -261,7 +261,8 @@ function buildServer(): McpServer {
       description:
         "List the models and thinking-depth options available for the chosen service (scraped live from its model menu, " +
         "so account tier differences are handled automatically). `models` entries have a `label` (use it with webchat_ask's `model`) " +
-        "and `current`. `thinking` lists the thinking depth / effort levels (ChatGPT slider, Claude effort, Gemini extended thinking) " +
+        "and `current`. `thinking` lists the thinking depth / effort levels (ChatGPT slider, Claude effort, " +
+        "Gemini thinking level) " +
         "with `current`; it is empty for services without such a setting (Grok folds it into its modes). " +
         "Works as a guest where the service shows a model menu.",
       inputSchema: { provider: providerField },

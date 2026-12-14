@@ -46,6 +46,7 @@ const SELECTOR_KEYS = new Set([
   "privateActive",
   "dismiss",
   "blocking",
+  "menuItems",
 ]);
 
 function expandHome(path: string): string {
@@ -167,6 +168,7 @@ export function parsePlugin(raw: unknown): { id: string; config: ProviderConfig 
       privateActive: optionalString(sel, "privateActive", "selectors."),
       dismiss: stringList(sel, "dismiss", "selectors."),
       blocking: optionalString(sel, "blocking", "selectors."),
+      menuItems: optionalString(sel, "menuItems", "selectors."),
     },
     privateIndicators: stringList(raw, "privateIndicators", ""),
     loggedOutIndicators: stringList(raw, "loggedOutIndicators", ""),

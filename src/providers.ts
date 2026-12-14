@@ -11,6 +11,8 @@ import { PROVIDERS, TIMEOUTS, type MenuKind, type ProviderConfig, type ProviderI
 export interface MenuEntry {
   label: string;
   current: boolean;
+  /** 該項需要較高方案（例如 Grok 的 Requires SuperGrok、Gemini 的 upsell 模式）；點選會跳升級提示而非切換 */
+  locked?: boolean;
 }
 
 export interface MenuContents {
@@ -24,7 +26,7 @@ export class MenuError extends Error {}
 
 interface Adapter {
   /** 選單已開啟時，取得可點擊的模型項目 */
-  modelItems(page: Page): Promise<ElementHandle[]>;
+  modelItems(page: Page, config: ProviderConfig): Promise<ElementHandle[]>;
   /** 主選單沒有的其餘模型（收在子選單的服務才有） */
   moreItems?(page: Page, config: ProviderConfig): Promise<ElementHandle[]>;
   /** 選單剛開啟時，讀取模型與思考深度 */
@@ -54,12 +56,19 @@ async function entriesOf(page: Page, items: ElementHandle[]): Promise<Array<Menu
     if (!(el instanceof HTMLElement)) return null;
     const label = el.innerText.trim().split("\n")[0].trim();
     if (!label) return null;
-    return {
+    // 需要較高方案的項目：Grok 在文字裡寫「Requires SuperGrok」，Gemini 以 upsell_ 開頭的 data-test-id 標記；
+    // 點選它們只會跳升級提示而不是切換，一律視為選不到。只有 locked 為真時才寫出這個欄位，
+    // 一般項目的輸出形狀保持不變。
+    const testid = el.getAttribute("data-testid") ?? el.getAttribute("data-test-id") ?? "";
+    const locked = /upsell/i.test(testid) || /requires\s+(super)?grok|requires\s+premium/i.test(el.innerText ?? "");
+    const entry: MenuEntry = {
       label,
       current: el.getAttribute("aria-checked") === "true" ||
         el.getAttribute("data-state") === "checked" ||
         el.classList.contains("selected"),
     };
+    if (locked) entry.locked = true;
+    return entry;
   });
   // 某個 handle 若已失效，仍保留其他可讀項目，與原本逐項讀取的容錯一致。
   return page.evaluate(read, items).catch(() =>
@@ -120,14 +129,16 @@ export async function openModelMenu(page: Page, provider: ProviderId): Promise<(
   }
   if (await switcher.getAttribute("aria-expanded") !== "true") await switcher.click();
   // 選單項目是逐步繪製的：等選單文字出現且維持不變才算就緒，避免漏掉後面的項目。
-  await pollUntil(
-    page,
-    () => page.locator(config.menu === "gemini" ? GEMINI_MENU : '[role="menu"]').evaluateAll((menus) => menus.map((menu) => (menu as HTMLElement).innerText).join("\n")).catch(() => ""),
-    (text) => text !== "",
-    4_000,
-    TIMEOUTS.menuSettleMs,
-  );
-  return () => adapterOf(provider).modelItems(page);
+  const readMenuText = () => page.locator(config.menu === "gemini" ? GEMINI_MENU : '[role="menu"]')
+    .evaluateAll((menus) => menus.map((menu) => (menu as HTMLElement).innerText).join("\n")).catch(() => "");
+  let menuText = await pollUntil(page, readMenuText, (text) => text !== "", 4_000, TIMEOUTS.menuSettleMs);
+  if (menuText === "") {
+    // aria-expanded 可能過期（標記為開、畫面卻沒渲染）：文字為空代表選單沒開，再點一次強制開啟；
+    // 若選單其實開著，文字不會是空的，這次點擊不會誤關。
+    await switcher.click().catch(() => {});
+    menuText = await pollUntil(page, readMenuText, (text) => text !== "", 4_000, TIMEOUTS.menuSettleMs);
+  }
+  return () => adapterOf(provider).modelItems(page, PROVIDERS[provider]);
 }
 
 /** 開啟選單並讀取模型與思考深度，最後關閉選單。 */
@@ -158,6 +169,8 @@ export async function selectModelItem(page: Page, provider: ProviderId, wanted: 
   const pick = async (candidates: ElementHandle[]): Promise<string | null> => {
     const target = pickByLabel(await entriesWithItems(page, candidates), wanted);
     if (!target) return null;
+    // 需要較高方案的項目點下去是升級提示而不是切換，視為選不到
+    if (target.locked) return null;
     // 已經是目前選中的模型就不必再點（也省下切換後的等待）
     if (target.current) return target.label;
     await target.item.click();
@@ -226,15 +239,16 @@ const chatgpt: Adapter = {
    * 新版選單預設顯示「思考強度」視圖，模型清單被它遮住，
    * 需點擊標題列（第一個 menuitem）切換到模型視圖。
    */
-  async modelItems(page) {
-    if (!(await clickable(page, RADIO))) {
+  async modelItems(page, config) {
+    const items = config.selectors.menuItems ?? RADIO;
+    if (!(await clickable(page, items))) {
       const header = page.locator('[role="menuitem"]').first();
       if (await header.isVisible().catch(() => false)) {
         await header.click();
         // 視圖切換後清單也是逐步繪製：等模型項目可點且選單文字穩定後才讀取。
         await pollUntil(
           page,
-          async () => ((await clickable(page, RADIO))
+          async () => ((await clickable(page, items))
             ? page.locator('[role="menu"]').evaluateAll((menus) => menus.map((menu) => (menu as HTMLElement).innerText).join("\n")).catch(() => "")
             : ""),
           (text) => text !== "",
@@ -243,7 +257,7 @@ const chatgpt: Adapter = {
         );
       }
     }
-    return page.$$(RADIO);
+    return page.$$(items);
   },
   async read(page, items) {
     const thinking = await readChatGPTThinking(page);
@@ -346,74 +360,69 @@ async function submenuRadios(page: Page, pattern: string | null): Promise<Elemen
   return page.locator('[role="menu"]').last().locator(RADIO).elementHandles();
 }
 
+/** 從 thinkingMenuItem 子選單讀思考深度，讀完按 Escape 收起子選單（只收子選單，主選單留著）。 */
+async function readThinkingSubmenu(page: Page, config: ProviderConfig): Promise<MenuEntry[]> {
+  if (!config.thinkingMenuItem) return [];
+  // 一次只能開一個子選單，且展開的子選單會蓋住其他選單項；後面的項目要等收起後才開得動。
+  const radios = await submenuRadios(page, config.thinkingMenuItem);
+  // 子選單沒開就沒有要收的；此時按 Escape 反而會把還開著的主選單收掉
+  // （讀 moreModels 子選單時需要它，且會白等一個收起逾時）。
+  if (radios.length === 0) return [];
+  const thinking = await menuEntries(page, radios);
+  const menusBefore = await page.locator('[role="menu"]').count();
+  await page.keyboard.press("Escape");
+  await pollUntil(
+    page,
+    () => page.locator('[role="menu"]').count(),
+    (count) => count < menusBefore,
+    TIMEOUTS.submenuCloseMs,
+  );
+  return thinking;
+}
+
+/** 點選 thinkingMenuItem 子選單裡標籤相符的思考深度；比對不中（或沒設定此選單）回 null。 */
+async function selectThinkingSubmenu(page: Page, wanted: string, config: ProviderConfig): Promise<string | null> {
+  if (!config.thinkingMenuItem) return null;
+  const target = pickByLabel(await entriesWithItems(page, await submenuRadios(page, config.thinkingMenuItem)), wanted);
+  if (!target) return null;
+  if (target.current) return target.label;
+  await target.item.click();
+  await settleAfterPick(page, config.menu);
+  return target.label;
+}
+
 /**
- * 一般的 radio 選單（Grok、Claude 與外掛預設）：模型是 menuitemradio；
+ * 一般的 radio 選單（Grok、Claude 與外掛預設）：模型項目見 selectors.menuItems
+ * （預設 menuitemradio；新版 Grok 是 menuitemcheckbox）；
  * 設定了 thinkingMenuItem／moreModelsMenuItem 時，另從子選單讀思考深度與其餘模型。
  */
 const radio: Adapter = {
-  modelItems: (page) => page.$$(RADIO),
+  modelItems: (page, config) => page.$$(config.selectors.menuItems ?? RADIO),
   moreItems: (page, config) => submenuRadios(page, config.moreModelsMenuItem),
   async read(page, items, config) {
     const main = await menuEntries(page, await items());
-    let thinking: MenuEntry[] = [];
-    if (config.thinkingMenuItem) {
-      thinking = await menuEntries(page, await submenuRadios(page, config.thinkingMenuItem));
-      // 一次只能開一個子選單，且展開的子選單會蓋住其他選單項；讀完先按 Escape 收起（只收子選單）。
-      const menusBefore = await page.locator('[role="menu"]').count();
-      await page.keyboard.press("Escape");
-      await pollUntil(
-        page,
-        () => page.locator('[role="menu"]').count(),
-        (count) => count < menusBefore,
-        TIMEOUTS.submenuCloseMs,
-      );
-    }
+    const thinking = await readThinkingSubmenu(page, config);
     const more = await menuEntries(page, await submenuRadios(page, config.moreModelsMenuItem));
     const known = new Set(main.map((entry) => entry.label));
     return { models: [...main, ...more.filter((entry) => !known.has(entry.label))], thinking };
   },
   /** 思考深度收在子選單（Claude 的「努力程度」）；沒設定 thinkingMenuItem 的服務沒有此設定。 */
-  async selectThinking(page, wanted, config) {
-    const target = pickByLabel(await entriesWithItems(page, await submenuRadios(page, config.thinkingMenuItem)), wanted);
-    if (!target) return null;
-    if (target.current) return target.label;
-    await target.item.click();
-    await settleAfterPick(page, config.menu);
-    return target.label;
-  },
+  selectThinking: (page, wanted, config) => selectThinkingSubmenu(page, wanted, config),
 };
 
 const GEMINI_MODEL = '[data-test-id^="bard-mode-option-"]';
-/** 訪客選單裡的「登入以使用所有模型」是升級提示，不是思考設定。 */
-const SIGN_IN_PROMPT = /sign in|log in|登入/i;
 
 const gemini: Adapter = {
   modelItems: (page) => page.$$(GEMINI_MODEL),
-  async read(page, items) {
+  async read(page, items, config) {
     const models = await menuEntries(page, await items());
-    // 同一選單中不是模式的項目（如「延伸思考」）屬於思考設定的開關。
-    const toggles = await page
-      .locator(`gem-menu [role="menuitem"]:not(${GEMINI_MODEL})`)
-      .elementHandles();
-    const thinking = (await menuEntries(page, toggles)).filter((entry) => !SIGN_IN_PROMPT.test(entry.label));
+    // 思考深度收在選單的「Thinking level」子選單（Low/Medium/High，隨模式而異）；
+    // 找不到子選單時 thinking 為空，不影響模型清單。
+    const thinking = await readThinkingSubmenu(page, config);
     return { models, thinking };
   },
-  /** 思考設定是選單裡的開關項：指定即「開啟」，已開啟就不再點（再點會關掉）。 */
-  async selectThinking(page, wanted) {
-    const toggles = await entriesWithItems(
-      page, await page.locator(`gem-menu [role="menuitem"]:not(${GEMINI_MODEL})`).elementHandles(),
-    );
-    const target = pickByLabel(
-      toggles.filter((entry) => !SIGN_IN_PROMPT.test(entry.label)),
-      wanted,
-    );
-    if (!target) return null;
-    if (!target.current) {
-      await target.item.click();
-      await settleAfterPick(page, "gemini");
-    }
-    return target.label;
-  },
+  /** 思考深度是子選單裡的 radio 項目：點選標籤相符者（已選中就不再點）。 */
+  selectThinking: (page, wanted, config) => selectThinkingSubmenu(page, wanted, config),
 };
 
 const ADAPTERS: Record<MenuKind, Adapter> = { chatgpt, radio, gemini };

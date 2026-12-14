@@ -31,7 +31,8 @@ JSON 外掛**只是資料**（網址與 DOM 選擇器），不含程式碼，不
 | `selectors.sendButton` | ✔ | 送出按鈕（找不到時改按 Enter） |
 | `selectors.assistantMessage` | ✔ | 助理回覆節點（取最後一個；其中 `.markdown`／`.prose` 優先） |
 | `selectors.loginButton` | ✔ | 可見時代表未登入（訪客）的登入按鈕或連結 |
-| `selectors.modelSwitcher` | ✔ | 開啟模型選單的按鈕；選單中的模型須是 `role="menuitemradio"` |
+| `selectors.modelSwitcher` | ✔ | 開啟模型選單的按鈕 |
+| `selectors.menuItems` | | 模型選單項目的選擇器（預設 `role="menuitemradio"`；例如新版 Grok 的選單項是 `role="menuitemcheckbox"`） |
 | `selectors.stopButton` | | 生成中的停止按鈕；有預設值 |
 | `selectors.privateEnter` | | 進入無痕的按鈕（`privateMode` 為 `"button"` 時必填） |
 | `selectors.privateActive` | | 無痕啟用中的畫面元素 |
